@@ -1,0 +1,60 @@
+rules_version = '2';
+// أستاذي: من يقدر يقرأ ويكتب شو
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    // إيميلات الإدارة (نفس اللي بملف js/config.js)
+    function isAdmin() { return signedIn() && request.auth.token.email in ['pthe417@gmail.com']; }
+    function fam(fid) { return get(/databases/$(database)/documents/families/$(fid)).data; }
+    function member(fid) { return signedIn() && (fam(fid).parentUid == request.auth.uid || fam(fid).get('studentUid', '') == request.auth.uid); }
+    function schoolYear() { return request.time.month() >= 9 ? request.time.year() : request.time.year() - 1; }
+    function onlyKeys(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      // الأهل بيعملوا حسابهم، والطالب بيسجّل حاله بعائلة رابطته فيها مسبقاً
+      allow create: if signedIn() && request.auth.uid == uid && (
+        (request.resource.data.role == 'parent' && request.resource.data.fid == uid) ||
+        (request.resource.data.role == 'student' && fam(request.resource.data.fid).get('studentUid', '') == uid));
+      allow update, delete: if isAdmin();
+    }
+
+    match /families/{fid} {
+      allow read: if member(fid) || isAdmin();
+      // عائلة جديدة: بتبلّش بتجربة مجانية قصيرة بس
+      allow create: if signedIn() && fid == request.auth.uid && request.resource.data.parentUid == request.auth.uid
+        && request.resource.data.sub.status == 'trial'
+        && request.resource.data.sub.until <= request.time.toMillis() + 4 * 86400000
+        && !('studentUid' in request.resource.data) && !('gradeChangeYear' in request.resource.data);
+      allow update: if isAdmin() || (signedIn() && resource.data.parentUid == request.auth.uid && (
+        // ربط حساب الطالب: مرة وحدة بس
+        (onlyKeys(['studentUid', 'studentUser']) && resource.data.get('studentUid', '') == '') ||
+        // الصف: مرة وحدة بالسنة الدراسية
+        (onlyKeys(['grade', 'field', 'subjects', 'gradeChangeYear', 'gradeChangedAt'])
+          && resource.data.get('gradeChangeYear', 0) != schoolYear()
+          && request.resource.data.gradeChangeYear == schoolYear()
+          && request.resource.data.grade is int && request.resource.data.grade >= 1 && request.resource.data.grade <= 12)));
+      allow delete: if isAdmin();
+
+      // جلسات الدراسة، العلامات، الأسئلة: العائلة بتكتب وبتقرأ، وما حدا بيمسح
+      match /{sub}/{doc} {
+        allow read: if member(fid) || isAdmin();
+        allow create, update: if member(fid) && sub in ['sessions', 'results', 'questions'];
+        allow delete: if isAdmin();
+      }
+    }
+
+    match /payments/{pid} {
+      allow read: if isAdmin() || (signedIn() && resource.data.parentUid == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.parentUid == request.auth.uid
+        && fam(request.resource.data.fid).parentUid == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+
+    // المنهاج والشرح المحفوظ: الكل بيقرأ، أي طالب بيضيف أول نسخة، والإدارة بتعدّل
+    match /curriculum/{id} { allow read: if signedIn(); allow create: if signedIn(); allow update, delete: if isAdmin(); }
+    match /lessons/{id} { allow read: if signedIn(); allow create: if signedIn(); allow update, delete: if isAdmin(); }
+    match /bank/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+  }
+}
