@@ -1,6 +1,6 @@
-import { CONFIG } from './config.js';
-import { B, DEMO, errText } from './backend.js';
-import { GRADES, SUBJ, subjectsFor, FIELDS } from './data.js';
+import { CONFIG } from './config.js?v=4';
+import { B, DEMO, errText } from './backend.js?v=4';
+import { GRADES, SUBJ, subjectsFor, FIELDS } from './data.js?v=4';
 
 /* ============ helpers ============ */
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];

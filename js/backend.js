@@ -1,6 +1,6 @@
 // طبقة واحدة للتسجيل وقاعدة البيانات والذكاء الاصطناعي.
 // إذا إعدادات Firebase فاضية، بتشتغل المنصة بوضع تجريبي على نفس الجهاز (للمعاينة بس).
-import { CONFIG } from './config.js';
+import { CONFIG } from './config.js?v=4';
 
 const V = '12.0.0', G = `https://www.gstatic.com/firebasejs/${V}/`;
 export const DEMO = !CONFIG.firebase.apiKey;
