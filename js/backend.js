@@ -16,7 +16,18 @@ const ERR = {
   'auth/network-request-failed': 'في مشكلة بالإنترنت',
   'permission-denied': 'ما إلك صلاحية على هالإشي'
 };
-export const errText = e => ERR[e?.code] || ERR[e?.message] || (e?.message || 'صار خطأ، جرّب مرة ثانية');
+const aiErr = m => /firebasevertexai|generativelanguage|AI\/|App ?Check|quota|429|503/i.test(m || '');
+export const errText = e => {
+  if (ERR[e?.code] || ERR[e?.message]) return ERR[e?.code] || ERR[e?.message];
+  const m = String(e?.message || '');
+  if (aiErr(m)) {
+    console.warn('AI error:', m);
+    if (/429|quota|RESOURCE_EXHAUSTED/i.test(m)) return 'أستاذي مشغول هسا من كثر الأسئلة 😅 جرّب كمان دقيقة.';
+    if (/503|overloaded|UNAVAILABLE/i.test(m)) return 'أستاذي مضغوط شوي، جرّب كمان شوي.';
+    return 'أستاذي مش متاح هسا، إحنا بنصلّحه. جرّب بعد شوي.';
+  }
+  return m || 'صار خطأ، جرّب مرة ثانية';
+};
 
 /* ======================= Firebase ======================= */
 async function firebaseBackend() {
