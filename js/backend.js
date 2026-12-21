@@ -6,6 +6,7 @@ const V = '12.0.0', G = `https://www.gstatic.com/firebasejs/${V}/`;
 export const DEMO = !CONFIG.firebase.apiKey;
 
 const ERR = {
+  'ai/expired': 'الاشتراك خلص، خلّي أهلك يجدّدوه من صفحة الاشتراك.', 'ai/daily-limit': 'خلصت أسئلة اليوم 👏 بكرة بنكمّل.', 'ai/auth': 'سجّل دخول من جديد وجرّب.', 'ai/no-family': 'الحساب مش مربوط بعائلة.', 'ai/503': 'أستاذي مضغوط شوي، جرّب كمان شوي.',
   'auth/invalid-email': 'الإيميل مش مكتوب صح',
   'auth/email-already-in-use': 'هالإيميل مسجّل قبل. جرّب تسجّل دخول',
   'auth/weak-password': 'كلمة السر قصيرة: 6 أحرف أو أكثر',
@@ -16,7 +17,7 @@ const ERR = {
   'auth/network-request-failed': 'في مشكلة بالإنترنت',
   'permission-denied': 'ما إلك صلاحية على هالإشي'
 };
-const aiErr = m => /firebasevertexai|generativelanguage|AI\/|App ?Check|quota|429|503/i.test(m || '');
+const aiErr = m => /^ai\/|firebasevertexai|generativelanguage|AI\/|App ?Check|quota|429|503/i.test(m || '');
 export const errText = e => {
   if (ERR[e?.code] || ERR[e?.message]) return ERR[e?.code] || ERR[e?.message];
   const m = String(e?.message || '');
@@ -68,6 +69,13 @@ async function firebaseBackend() {
       return s.docs.map(d => ({ id: d.id, ...d.data() }));
     },
     async ai({ system, parts, json, temperature }) {
+      if (CONFIG.aiProxy) {
+        const tok = auth.currentUser ? await auth.currentUser.getIdToken() : '';
+        const r = await fetch(CONFIG.aiProxy, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok }, body: JSON.stringify({ system, json, temperature, parts }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) { const e = new Error('ai/' + (j.error || r.status) + ' ' + (j.detail || '')); e.code = 'ai/' + (j.error || r.status); throw e; }
+        return j.text || '';
+      }
       const model = AI.getGenerativeModel(ai, {
         model: CONFIG.model, systemInstruction: system,
         generationConfig: { temperature: temperature ?? 0.4, ...(json ? { responseMimeType: 'application/json' } : {}) }
